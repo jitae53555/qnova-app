@@ -12,26 +12,7 @@ import {
 // -----------------------------------------------
 // 상수
 // -----------------------------------------------
-const GEMINI_API_KEY = "여기에_Gemini_API_Key_입력";
-
 const STEPS = ['자료 준비 및 분석', '출제 수준 및 라운드 설정', '최종 출력 및 저장'];
-
-const ADMIN_PRESETS: Record<string, Record<string, string>> = {
-  levels: {
-    '예비고': "[Target: Pre-High School] Use foundational vocabulary and simple sentence structures. Keep the difficulty very easy.",
-    '고1': "[Target: 1st-year High School] Use standard 1st-year curriculum vocabulary and moderate sentence complexity.",
-    '고2': "[Target: 2nd-year High School] Introduce advanced vocabulary and complex syntax typical of 2nd-year mock exams.",
-    '고3': "[Target: 3rd-year High School] Emphasize EBS-linked level vocabulary, highly complex abstract structures, and logical flow.",
-    '수능만점': "[Target: Top-tier CSAT] Use extreme difficulty 'killer-question' logic, highly abstract concepts, and nuanced distractors."
-  },
-  rounds: {
-    'Q': "[Task: 1-Q Round / 수업예비] Extract key vocabulary words, explain the background knowledge, and design an introductory multiple-choice question.",
-    'N': "[Task: 2-N Round / 지문설명] Provide structural analysis. Create questions that test the student's understanding of sentence structure and syntax breakdown.",
-    'O': "[Task: 3-O Round / 실전연습 I] Focus strictly on finding the main idea (대의파악), title, and paragraph summarization.",
-    'V': "[Task: 4-V Round / 실전연습 II] Focus on grammar (어법), vocabulary in context (어휘), blank inference (빈칸추론), and indirect writing skills.",
-    'A': "[Task: 5-A Round / 실전연습 III] Focus on sentence ordering (문장배열) and essay/short-answer writing concepts (영작서술형)."
-  }
-};
 
 const LEVELS = ['예비고', '고1', '고2', '고3', '수능만점'];
 
@@ -73,56 +54,6 @@ interface Question {
 
 interface AiResult {
   questions: Question[];
-}
-
-// -----------------------------------------------
-// Gemini API 호출 함수
-// -----------------------------------------------
-async function callGemini(prompt: string, systemInstruction: string = "", isJson: boolean = false): Promise<string | undefined> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${GEMINI_API_KEY}`;
-  const payload: Record<string, unknown> = {
-    contents: [{ parts: [{ text: prompt }] }],
-    systemInstruction: { parts: [{ text: systemInstruction }] }
-  };
-
-  if (isJson) {
-    payload.generationConfig = {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: "OBJECT",
-        properties: {
-          questions: {
-            type: "ARRAY",
-            items: {
-              type: "OBJECT",
-              properties: {
-                question: { type: "STRING" },
-                options: { type: "ARRAY", items: { type: "STRING" } },
-                answer: { type: "NUMBER" },
-                explanation: { type: "STRING" }
-              }
-            }
-          }
-        }
-      }
-    };
-  }
-
-  for (let i = 0; i < 5; i++) {
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (!response.ok) throw new Error('API request failed');
-      const result = await response.json();
-      return result.candidates?.[0]?.content?.parts?.[0]?.text;
-    } catch (error) {
-      if (i === 4) throw error;
-      await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
-    }
-  }
 }
 
 // -----------------------------------------------
@@ -205,7 +136,7 @@ export default function DashboardPage() {
       }
 
       let blocks: Section[] = [];
-      let rawLines: string[] = sourceText.split('\n').map((l: string) => l.trim()).filter((l: string) => l !== "");
+      const rawLines: string[] = sourceText.split('\n').map((l: string) => l.trim()).filter((l: string) => l !== "");
 
       if (documentType === 'long') {
         if (rawLines.length > 0) {
@@ -341,26 +272,20 @@ export default function DashboardPage() {
     setIsLoading(true);
 
     const selectedTexts = analyzedSections.filter(s => s.checked).map(s => s.text).join("\n");
-    const levelInstruction = ADMIN_PRESETS.levels[selectedLevel] || "";
-    const roundInstruction = selectedRound === 'S'
-      ? `[Task: Special CORE PICK] User Custom Instruction: ${customSRoundPrompt}`
-      : ADMIN_PRESETS.rounds[selectedRound] || "";
-
-    const prompt = `As an expert ${subject === 'english' ? 'English' : 'Korean'} teacher, process the following text.
-    
-Level Instruction: ${levelInstruction}
-Round Instruction: ${roundInstruction}
-
-Text to analyze: "${selectedTexts}"
-
-IMPORTANT: Formulate the output to fit the provided JSON schema (questions, options, answer, explanation). 
-The 'explanation' field MUST be written in Korean.`;
-
-    const systemPrompt = "You are Qnova AI, a professional educational content generator. Adapt perfectly to the requested Level and Round presets.";
-
     try {
-      const response = await callGemini(prompt, systemPrompt, true);
-      setAiResult(JSON.parse(response ?? '{}'));
+      const response = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: selectedTexts,
+          levelKey: selectedLevel,
+          roundKey: selectedRound,
+          customPrompt: customSRoundPrompt,
+          subject
+        })
+      });
+      const data = await response.json();
+      setAiResult(data);
     } catch (error) {
       console.error("AI Generation Error", error);
       const fallbackRound = ROUNDS.find(r => r.id === selectedRound);
