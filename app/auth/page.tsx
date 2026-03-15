@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2, ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
 
-const QnovaLogo = ({ className = "h-10", textColor = "#333333", onClick }) => (
+const QnovaLogo = ({ className = "h-10", textColor = "#333333", onClick }: { className?: string; textColor?: string; onClick?: () => void }) => (
   <div className={`flex items-center cursor-pointer hover:opacity-80 transition-opacity ${className}`} onClick={onClick}>
     <svg viewBox="0 0 280 80" className="h-full" xmlns="http://www.w3.org/2000/svg">
       <g>
@@ -23,7 +23,7 @@ export default function AuthPage() {
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
 
-  const handleLogin = (e) => {
+  const handleLogin = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
     setTimeout(() => {

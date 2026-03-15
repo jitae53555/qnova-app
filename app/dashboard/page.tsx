@@ -16,7 +16,7 @@ const GEMINI_API_KEY = "여기에_Gemini_API_Key_입력";
 
 const STEPS = ['자료 준비 및 분석', '출제 수준 및 라운드 설정', '최종 출력 및 저장'];
 
-const ADMIN_PRESETS = {
+const ADMIN_PRESETS: Record<string, Record<string, string>> = {
   levels: {
     '예비고': "[Target: Pre-High School] Use foundational vocabulary and simple sentence structures. Keep the difficulty very easy.",
     '고1': "[Target: 1st-year High School] Use standard 1st-year curriculum vocabulary and moderate sentence complexity.",
@@ -35,7 +35,16 @@ const ADMIN_PRESETS = {
 
 const LEVELS = ['예비고', '고1', '고2', '고3', '수능만점'];
 
-const ROUNDS = [
+interface Round {
+  id: string;
+  title: string;
+  name: string;
+  icon: React.ElementType;
+  color: string;
+  bg: string;
+}
+
+const ROUNDS: Round[] = [
   { id: 'Q', title: '1 - Q Round', name: '수업예비', icon: BookOpen, color: 'text-blue-500', bg: 'bg-blue-50' },
   { id: 'N', title: '2 - N Round', name: '지문설명', icon: Search, color: 'text-emerald-500', bg: 'bg-emerald-50' },
   { id: 'O', title: '3 - O Round', name: '실전연습 I', icon: Target, color: 'text-indigo-500', bg: 'bg-indigo-50' },
@@ -45,11 +54,33 @@ const ROUNDS = [
 ];
 
 // -----------------------------------------------
+// 타입 정의
+// -----------------------------------------------
+interface Section {
+  id: number;
+  subtitle?: string | null;
+  text: string;
+  checked: boolean;
+  isFurther?: boolean;
+}
+
+interface Question {
+  question: string;
+  options: string[];
+  answer: number;
+  explanation: string;
+}
+
+interface AiResult {
+  questions: Question[];
+}
+
+// -----------------------------------------------
 // Gemini API 호출 함수
 // -----------------------------------------------
-async function callGemini(prompt, systemInstruction = "", isJson = false) {
+async function callGemini(prompt: string, systemInstruction: string = "", isJson: boolean = false): Promise<string | undefined> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${GEMINI_API_KEY}`;
-  const payload = {
+  const payload: Record<string, unknown> = {
     contents: [{ parts: [{ text: prompt }] }],
     systemInstruction: { parts: [{ text: systemInstruction }] }
   };
@@ -97,7 +128,7 @@ async function callGemini(prompt, systemInstruction = "", isJson = false) {
 // -----------------------------------------------
 // 로고 컴포넌트
 // -----------------------------------------------
-const QnovaLogo = ({ className = "h-10", textColor = "#333333", onClick }) => (
+const QnovaLogo = ({ className = "h-10", textColor = "#333333", onClick }: { className?: string; textColor?: string; onClick?: () => void }) => (
   <div className={`flex items-center cursor-pointer hover:opacity-80 transition-opacity ${className}`} onClick={onClick}>
     <svg viewBox="0 0 280 80" className="h-full" xmlns="http://www.w3.org/2000/svg">
       <g>
@@ -110,7 +141,7 @@ const QnovaLogo = ({ className = "h-10", textColor = "#333333", onClick }) => (
   </div>
 );
 
-const QnovaSymbol = ({ className = "h-5" }) => (
+const QnovaSymbol = ({ className = "h-5" }: { className?: string }) => (
   <svg viewBox="0 0 110 80" className={className} xmlns="http://www.w3.org/2000/svg">
     <g>
       <circle cx="72" cy="40" r="25" stroke="#FFCC00" strokeWidth="11" fill="none" />
@@ -132,19 +163,18 @@ export default function DashboardPage() {
 
   const [materialName, setMaterialName] = useState("");
   const [userInputText, setUserInputText] = useState("");
-  const [analyzedSections, setAnalyzedSections] = useState([]);
-  const [documentType, setDocumentType] = useState(null);
-  const [documentTitle, setDocumentTitle] = useState(null);
+  const [analyzedSections, setAnalyzedSections] = useState<Section[]>([]);
+  const [documentType, setDocumentType] = useState<string | null>(null);
+  const [documentTitle, setDocumentTitle] = useState<string | null>(null);
 
   const [selectedLevel, setSelectedLevel] = useState('고2');
   const [selectedRound, setSelectedRound] = useState('O');
   const [customSRoundPrompt, setCustomSRoundPrompt] = useState("");
-  const [aiResult, setAiResult] = useState(null);
+  const [aiResult, setAiResult] = useState<AiResult | null>(null);
 
-  const fileInputRef = useRef(null);
-  const cameraInputRef = useRef(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
 
-  // 처음부터 새로 만들기 (Step 1로 초기화)
   const resetToStart = () => {
     setCurrentStep(1);
     setAiResult(null);
@@ -155,12 +185,10 @@ export default function DashboardPage() {
     setDocumentTitle(null);
   };
 
-  // 랜딩으로 이동
   const resetToLanding = () => {
     router.push('/');
   };
 
-  // 지문 분석
   const handleAnalyze = () => {
     if (!documentType) return;
     if (userInputText.trim() === "") {
@@ -176,8 +204,8 @@ export default function DashboardPage() {
         sourceText = sourceText.replace(/[ㄱ-ㅎ|ㅏ-ㅣ|가-힣]/g, '');
       }
 
-      let blocks = [];
-      const rawLines = sourceText.split('\n').map(l => l.trim()).filter(l => l !== "");
+      let blocks: Section[] = [];
+      let rawLines: string[] = sourceText.split('\n').map((l: string) => l.trim()).filter((l: string) => l !== "");
 
       if (documentType === 'long') {
         if (rawLines.length > 0) {
@@ -190,10 +218,11 @@ export default function DashboardPage() {
         }
 
         const furtherKeywords = ["Further Reading", "Further Study", "Deep Learning", "Complementary Reading", "Additional Reading"];
-        let mainLines = [], furtherLines = [];
+        const mainLines: string[] = [];
+        const furtherLines: string[] = [];
         let isFurtherSection = false;
 
-        for (let line of rawLines) {
+        for (const line of rawLines) {
           if (!isFurtherSection && furtherKeywords.some(k => line.toLowerCase().includes(k.toLowerCase()))) {
             isFurtherSection = true;
           }
@@ -201,10 +230,12 @@ export default function DashboardPage() {
           else mainLines.push(line);
         }
 
-        let currentContent = [], currentSubtitle = null, tempSections = [];
+        let currentContent: string[] = [];
+        let currentSubtitle: string | null = null;
+        let tempSections: { subtitle: string | null; content: string[] }[] = [];
         let hasSubtitles = false;
 
-        for (let line of mainLines) {
+        for (const line of mainLines) {
           if (line.length < 60 && !line.endsWith('.') && !line.includes('  ')) {
             if (currentContent.length > 0) {
               tempSections.push({ subtitle: currentSubtitle, content: currentContent });
@@ -246,8 +277,8 @@ export default function DashboardPage() {
 
       } else {
         setDocumentTitle(null);
-        const rawBlocks = sourceText.split('\n\n').filter(t => t.trim() !== "");
-        blocks = rawBlocks.map((text, idx) => ({
+        const rawBlocks = sourceText.split('\n\n').filter((t: string) => t.trim() !== "");
+        blocks = rawBlocks.map((text: string, idx: number) => ({
           id: idx + 1,
           text: text.replace(/^\s*[\(\[]?\d+[\.\)\]]?\s*/, '').trim(),
           checked: true
@@ -259,7 +290,7 @@ export default function DashboardPage() {
     }, 1000);
   };
 
-  const toggleSection = (id) => {
+  const toggleSection = (id: number) => {
     setAnalyzedSections(prev => prev.map(sec => sec.id === id ? { ...sec, checked: !sec.checked } : sec));
   };
 
@@ -268,18 +299,18 @@ export default function DashboardPage() {
     setAnalyzedSections(prev => prev.map(s => ({ ...s, checked: !allChecked })));
   };
 
-  const handleFileUpload = (e) => {
-    const file = e.target.files[0];
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
     if (!file) return;
 
     if (file.name.toLowerCase().endsWith('.txt')) {
       const reader = new FileReader();
       reader.onload = (event) => {
-        let extractedText = event.target.result;
+        let extractedText = event.target?.result as string;
         if (subject === 'english') {
           extractedText = extractedText
             .split('\n')
-            .filter(line => !/[ㄱ-ㅎ|ㅏ-ㅣ|가-힣]/.test(line))
+            .filter((line: string) => !/[ㄱ-ㅎ|ㅏ-ㅣ|가-힣]/.test(line))
             .join('\n\n')
             .replace(/\n{3,}/g, '\n\n')
             .trim();
@@ -294,7 +325,7 @@ export default function DashboardPage() {
     e.target.value = '';
   };
 
-  const triggerFileInput = (acceptType) => {
+  const triggerFileInput = (acceptType: string) => {
     if (fileInputRef.current) {
       fileInputRef.current.accept = acceptType;
       fileInputRef.current.click();
@@ -329,21 +360,24 @@ The 'explanation' field MUST be written in Korean.`;
 
     try {
       const response = await callGemini(prompt, systemPrompt, true);
-      setAiResult(JSON.parse(response));
+      setAiResult(JSON.parse(response ?? '{}'));
     } catch (error) {
       console.error("AI Generation Error", error);
+      const fallbackRound = ROUNDS.find(r => r.id === selectedRound);
       setAiResult({
         questions: [{
-          question: `[${selectedLevel} - ${ROUNDS.find(r => r.id === selectedRound).name}] 다음 글의 요지로 가장 적절한 요지는?`,
+          question: `[${selectedLevel} - ${fallbackRound?.name}] 다음 글의 요지로 가장 적절한 요지는?`,
           options: ["조직의 비즈니스 목표 설정이 중요하다.", "소셜 미디어 도구를 적극 활용해야 한다.", "새로운 트렌드에 민감해야 한다.", "목표보다 실행력이 우선이다."],
           answer: 0,
-          explanation: `[관리자 Preset 적용 완료] 선택하신 '${selectedLevel}' 수준과 '${ROUNDS.find(r => r.id === selectedRound).name}' 모드에 맞춰 생성된 시뮬레이션 결과입니다.`
+          explanation: `[관리자 Preset 적용 완료] 선택하신 '${selectedLevel}' 수준과 '${fallbackRound?.name}' 모드에 맞춰 생성된 시뮬레이션 결과입니다.`
         }]
       });
     } finally {
       setIsLoading(false);
     }
   };
+
+  const currentRound = ROUNDS.find(r => r.id === selectedRound);
 
   return (
     <div className="flex flex-col h-screen bg-slate-50 font-sans text-slate-900 overflow-hidden">
@@ -513,7 +547,7 @@ The 'explanation' field MUST be written in Korean.`;
                 {analyzedSections.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-slate-400">
                     <FileSearch className="w-10 h-10 mb-3 opacity-50" />
-                    {documentType ? <p className="text-sm">가운데 '분석' 버튼을 눌러주세요.</p> : <p className="text-sm">먼저 글 종류(긴 글/짧은 글)를 선택해주세요.</p>}
+                    {documentType ? <p className="text-sm">가운데 &apos;분석&apos; 버튼을 눌러주세요.</p> : <p className="text-sm">먼저 글 종류(긴 글/짧은 글)를 선택해주세요.</p>}
                   </div>
                 ) : (
                   <>
@@ -617,7 +651,7 @@ The 'explanation' field MUST be written in Korean.`;
                     <Settings className="w-4 h-4" /> 관리자 방 (Prompt Preset) 호출 대기 중
                   </p>
                   <p className="text-xs text-slate-300 mt-1">
-                    현재 <strong>[{selectedLevel}]</strong> 수준과 <strong>[{ROUNDS.find(r => r.id === selectedRound).name}]</strong> 프롬프트가 결합되어 대기 중입니다.
+                    현재 <strong>[{selectedLevel}]</strong> 수준과 <strong>[{currentRound?.name}]</strong> 프롬프트가 결합되어 대기 중입니다.
                   </p>
                 </div>
                 <div className="w-12 h-6 bg-slate-600 rounded-full relative">
@@ -638,7 +672,7 @@ The 'explanation' field MUST be written in Korean.`;
                   <Sparkles className="w-8 h-8 text-amber-400 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
                 </div>
                 <h2 className="text-2xl font-bold text-slate-800">✨ Gemini AI가 문제를 구성하고 있습니다</h2>
-                <p className="text-slate-500 mt-2">[{selectedLevel}] 수준의 [{ROUNDS.find(r => r.id === selectedRound).name}] 관리자 프롬프트를 적용 중입니다...</p>
+                <p className="text-slate-500 mt-2">[{selectedLevel}] 수준의 [{currentRound?.name}] 관리자 프롬프트를 적용 중입니다...</p>
               </div>
             ) : (
               <div className="flex-1 bg-white rounded-3xl shadow-xl p-10 overflow-y-auto border border-slate-100 relative custom-scrollbar">
@@ -646,7 +680,7 @@ The 'explanation' field MUST be written in Korean.`;
                   {materialName && <span className="text-sm font-bold text-slate-800">{materialName}</span>}
                 </div>
                 <div className="absolute top-6 right-8 bg-indigo-50 px-4 py-2 rounded-lg font-bold text-indigo-700 text-xs flex gap-2">
-                  <span>{selectedLevel}</span> | <span>{ROUNDS.find(r => r.id === selectedRound).name}</span>
+                  <span>{selectedLevel}</span> | <span>{currentRound?.name}</span>
                 </div>
                 <div className="text-center mb-10 border-b pb-8 pt-4">
                   <h1 className="text-4xl font-serif font-bold italic mb-2">Qnova Generated Result</h1>
